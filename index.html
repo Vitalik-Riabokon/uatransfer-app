@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<title>UaTransfer</title>
+<style>
+  body { margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center;
+         font: 15px/1.45 -apple-system, system-ui, "Segoe UI", Roboto, sans-serif; text-align: center;
+         background: var(--tg-theme-bg-color, #fff); color: var(--tg-theme-text-color, #222); padding: 24px; }
+  .spin { width: 28px; height: 28px; margin: 0 auto 12px; border-radius: 50%;
+          border: 3px solid rgba(127,127,127,.25); border-top-color: var(--tg-theme-button-color, #2f5da8);
+          animation: r .8s linear infinite; }
+  @keyframes r { to { transform: rotate(360deg); } }
+</style>
+</head>
+<body>
+<div id="box"><div class="spin"></div>Відкриваю форму…</div>
+<script>
+/* Перехідник Telegram Mini App «Запропонувати ціну» бота UaTransfer.
+ * Mini App потребує постійної адреси, а сервер бота доступний через тимчасовий тунель
+ * Cloudflare, адреса якого змінюється. Бот кладе в посилання під маршрутом параметр
+ * startapp = o<номер офера>_<піддомен тунелю>, а ця сторінка лише переходить туди,
+ * передаючи дані запуску від Telegram (#tgWebAppData…) без змін.
+ * Сервер бота перевіряє підпис Telegram і те, що startapp вказує саме на його адресу. */
+(function () {
+  function startParam() {
+    var q = new URLSearchParams(location.search).get('tgWebAppStartParam');
+    if (q) return q;
+    var data = new URLSearchParams(location.hash.slice(1)).get('tgWebAppData');
+    return data ? new URLSearchParams(data).get('start_param') : null;
+  }
+  var m = /^o(\d{1,9})_([a-z0-9-]{3,100})$/.exec(startParam() || '');
+  if (!m) {
+    document.getElementById('box').textContent =
+      'Відкрийте форму кнопкою «💰 Запропонувати ціну» під маршрутом у групі.';
+    return;
+  }
+  location.replace('https://' + m[2] + '.trycloudflare.com/bid' + location.hash);
+})();
+</script>
+</body>
+</html>
