@@ -2,43 +2,173 @@
 <html lang="uk">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow">
 <meta name="referrer" content="no-referrer">
-<title>UaTransfer</title>
+<title>Запропонувати ціну</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
 <style>
-  body { margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center;
-         font: 15px/1.45 -apple-system, system-ui, "Segoe UI", Roboto, sans-serif; text-align: center;
-         background: var(--tg-theme-bg-color, #fff); color: var(--tg-theme-text-color, #222); padding: 24px; }
-  .spin { width: 28px; height: 28px; margin: 0 auto 12px; border-radius: 50%;
-          border: 3px solid rgba(127,127,127,.25); border-top-color: var(--tg-theme-button-color, #2f5da8);
-          animation: r .8s linear infinite; }
+  :root {
+    --bg: var(--tg-theme-secondary-bg-color, #f1f2f6);
+    --card: var(--tg-theme-section-bg-color, var(--tg-theme-bg-color, #fff));
+    --text: var(--tg-theme-text-color, #15191f);
+    --muted: var(--tg-theme-hint-color, #8b919c);
+    --accent: var(--tg-theme-button-color, #2f6fd0);
+    --accent-text: var(--tg-theme-button-text-color, #fff);
+    --danger: var(--tg-theme-destructive-text-color, #d93b30);
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+         font: 16px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+  .page { max-width: 520px; margin: 0 auto; padding: 14px; }
+  .card { background: var(--card); border-radius: 14px; padding: 16px; margin-bottom: 12px; }
+  h2 { font-size: 19px; margin: 0 0 6px; }
+  .sub { color: var(--muted); font-size: 14px; }
+  p { margin: 8px 0 0; }
+  label span { display: block; font-size: 14px; color: var(--muted); margin: 0 2px 6px; }
+  input { width: 100%; font: inherit; font-size: 22px; font-weight: 600; padding: 12px 14px; border-radius: 12px;
+          border: 1px solid color-mix(in srgb, var(--muted) 35%, transparent); background: var(--bg); color: var(--text); }
+  input:focus { outline: 2px solid var(--accent); border-color: transparent; }
+  .btn { display: block; width: 100%; min-height: 50px; margin-top: 12px; border: 0; border-radius: 12px;
+         font: inherit; font-weight: 600; background: var(--accent); color: var(--accent-text); cursor: pointer; }
+  .btn.plain { background: color-mix(in srgb, var(--accent) 12%, transparent); color: var(--accent); }
+  .btn:disabled { opacity: .6; }
+  .err { margin-top: 12px; padding: 12px 14px; border-radius: 12px; font-weight: 500;
+         background: color-mix(in srgb, #d93b30 13%, transparent); color: var(--danger); }
+  .note { font-size: 14px; color: var(--muted); margin-top: 10px; }
+  .center { min-height: 70vh; display: flex; flex-direction: column; align-items: center; justify-content: center;
+            text-align: center; padding: 20px; }
+  .logo { font-size: 52px; }
+  .spin { width: 30px; height: 30px; margin: 16px auto; border-radius: 50%; border: 3px solid rgba(127,127,127,.25);
+          border-top-color: var(--accent); animation: r .8s linear infinite; }
   @keyframes r { to { transform: rotate(360deg); } }
+  .hidden { display: none; }
 </style>
 </head>
 <body>
-<div id="box"><div class="spin"></div>Відкриваю форму…</div>
+<div class="page" id="box"><div class="center"><div class="spin"></div><div class="sub">Завантаження…</div></div></div>
 <script>
-/* Перехідник Telegram Mini App «Запропонувати ціну» бота UaTransfer.
- * Mini App потребує постійної адреси, а сервер бота доступний через тимчасовий тунель
- * Cloudflare, адреса якого змінюється. Бот кладе в посилання під маршрутом параметр
- * startapp = o<номер офера>_<піддомен тунелю>, а ця сторінка лише переходить туди,
- * передаючи дані запуску від Telegram (#tgWebAppData…) без змін.
- * Сервер бота перевіряє підпис Telegram і те, що startapp вказує саме на його адресу. */
+/* Форма «Запропонувати ціну» бота UaTransfer (Telegram Mini App на GitHub Pages).
+ * Сервер бота доступний через тимчасовий тунель Cloudflare, адреса якого змінюється.
+ * Бот кладе в посилання під маршрутом startapp = o<номер офера>_<піддомен тунелю>,
+ * і ця сторінка звертається до сервера за тією адресою. Хто подає ціну, сервер
+ * перевіряє за підписом Telegram (initData), а також що startapp вказує саме на нього. */
 (function () {
-  function startParam() {
-    var q = new URLSearchParams(location.search).get('tgWebAppStartParam');
-    if (q) return q;
-    var data = new URLSearchParams(location.hash.slice(1)).get('tgWebAppData');
-    return data ? new URLSearchParams(data).get('start_param') : null;
+  var box = document.getElementById('box');
+  var tg = window.Telegram && Telegram.WebApp;
+
+  function el(tag, cls, text) {
+    var e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text != null) e.textContent = text;
+    return e;
   }
-  var m = /^o(\d{1,9})_([a-z0-9-]{3,100})$/.exec(startParam() || '');
-  if (!m) {
-    document.getElementById('box').textContent =
-      'Відкрийте форму кнопкою «💰 Запропонувати ціну» під маршрутом у групі.';
-    return;
+  function close() { try { tg.close(); } catch (e) {} }
+  function message(text, ok) {
+    box.innerHTML = '';
+    var c = el('div', 'center');
+    c.appendChild(el('div', 'logo', ok ? '✅' : '🚚'));
+    c.appendChild(el('p', '', text));
+    if (tg && tg.initData) {
+      var b = el('button', 'btn', 'Закрити');
+      b.style.maxWidth = '320px';
+      b.onclick = close;
+      c.appendChild(b);
+    }
+    box.appendChild(c);
   }
-  location.replace('https://' + m[2] + '.trycloudflare.com/bid' + location.hash);
+
+  if (!tg || !tg.initData) { message('Відкрийте форму кнопкою «💰 Запропонувати ціну» під маршрутом у групі.'); return; }
+  tg.ready();
+  try { tg.setHeaderColor('secondary_bg_color'); tg.setBackgroundColor('secondary_bg_color'); } catch (e) {}
+
+  var m = /^o(\d{1,9})_([a-z0-9-]{3,100})$/.exec((tg.initDataUnsafe && tg.initDataUnsafe.start_param) || '');
+  if (!m) { message('Відкрийте форму кнопкою «💰 Запропонувати ціну» під маршрутом у групі.'); return; }
+  var api = 'https://' + m[2] + '.trycloudflare.com';
+
+  function call(path, extra) {
+    var body = { init_data: tg.initData };
+    for (var k in extra || {}) body[k] = extra[k];
+    // text/plain — «простий» запит без попередньої перевірки CORS; сервер читає тіло як JSON
+    return fetch(api + path, {
+      method: 'POST', headers: { 'Content-Type': 'text/plain;charset=UTF-8' }, body: JSON.stringify(body)
+    }).then(function (r) { return r.json(); });
+  }
+
+  function offerCard(d) {
+    var card = el('div', 'card');
+    card.appendChild(el('h2', '', '🚚 ' + d.route));
+    card.appendChild(el('div', 'sub', '📅 ' + d.date + ' · прийом цін до ' + d.close_at));
+    if (d.description) card.appendChild(el('p', '', 'ℹ️ ' + d.description));
+    if (d.note) card.appendChild(el('p', '', '📦 ' + d.note));
+    return card;
+  }
+
+  function showForm(d) {
+    box.innerHTML = '';
+    box.appendChild(offerCard(d));
+    if (d.bid) {
+      var done = el('div', 'card');
+      done.appendChild(el('p', '', '✅ Ви вже подали ціну: ' + d.bid));
+      done.appendChild(el('div', 'note', 'Змінити її не можна.'));
+      var c = el('button', 'btn plain', 'Закрити');
+      c.onclick = close;
+      done.appendChild(c);
+      box.appendChild(done);
+      return;
+    }
+    var card = el('div', 'card');
+    var label = el('label');
+    label.appendChild(el('span', '', 'Ваша ціна за 1 тонну, ' + d.unit));
+    var input = el('input');
+    input.type = 'text'; input.inputMode = 'decimal'; input.autocomplete = 'off';
+    input.placeholder = 'Напр.: 1500'; input.maxLength = 12;
+    label.appendChild(input);
+    card.appendChild(label);
+    var err = el('div', 'err hidden');
+    card.appendChild(err);
+    var btn = el('button', 'btn', 'Подати ціну');
+    card.appendChild(btn);
+    var hint = el('div', 'note', 'Подати ціну можна один раз — змінити потім не можна.');
+    card.appendChild(hint);
+    box.appendChild(card);
+    input.focus();
+
+    var armed = null;  // ціна, яку водій уже бачить у кнопці «Підтвердити»
+    function reset() {
+      armed = null; btn.textContent = 'Подати ціну'; btn.disabled = false;
+      hint.textContent = 'Подати ціну можна один раз — змінити потім не можна.';
+    }
+    function fail(text) { err.textContent = text; err.classList.remove('hidden'); reset(); }
+    function send() {
+      err.classList.add('hidden');
+      var raw = input.value.replace(/[\s  ]/g, '').replace(',', '.');
+      var n = Number(raw);
+      if (!raw || !isFinite(n) || n <= 0) { fail('Вкажіть ціну числом, наприклад 1500.'); return; }
+      if (armed !== raw) {
+        armed = raw;
+        btn.textContent = 'Підтвердити: ' + n.toLocaleString('uk-UA', { maximumFractionDigits: 2 }) + ' ' + d.unit;
+        hint.textContent = 'Перевірте ціну й натисніть ще раз. Змінити її потім не можна.';
+        try { tg.HapticFeedback.impactOccurred('light'); } catch (e) {}
+        return;
+      }
+      btn.disabled = true;
+      btn.textContent = 'Надсилаю…';
+      call('/bid/submit', { price: raw }).then(function (r) {
+        if (!r.ok) { fail(r.error || 'Не вдалося подати ціну. Спробуйте ще раз.'); return; }
+        try { tg.HapticFeedback.notificationOccurred('success'); } catch (e) {}
+        message('Вашу ціну ' + r.bid + ' прийнято. Дякуємо!', true);
+      }).catch(function () { fail('Немає зʼєднання з сервером. Спробуйте ще раз.'); });
+    }
+    input.oninput = function () { if (armed !== null) reset(); };
+    btn.onclick = send;
+    input.onkeydown = function (e) { if (e.key === 'Enter') { e.preventDefault(); send(); } };
+  }
+
+  call('/bid/info').then(function (d) {
+    if (!d.ok) { message(d.error); return; }
+    showForm(d);
+  }).catch(function () { message('Немає зʼєднання з сервером. Закрийте форму й спробуйте ще раз.'); });
 })();
 </script>
 </body>
